@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
-import { Upload, Loader2 } from "lucide-react";
+import { Upload, Loader2, Check, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { buildStoragePath, fileKindFor, formatBytes } from "@/lib/files";
@@ -15,13 +15,70 @@ import { cn } from "@/lib/utils";
 const BUCKET = "paddle";
 const MAX_BYTES = 50 * 1024 * 1024; // 50MB per file
 
+type UploadStatus = "uploading" | "done" | "error";
+
 type UploadingItem = {
   id: string;
   name: string;
   size: number;
-  progress: "uploading" | "done" | "error";
+  loaded: number;
+  startedAt: number;
+  status: UploadStatus;
   error?: string;
 };
+
+/**
+ * Upload directly to Supabase Storage via XHR so we get real progress events.
+ * The official JS client uses fetch which doesn't expose upload progress yet.
+ */
+async function uploadWithProgress({
+  url,
+  accessToken,
+  apiKey,
+  file,
+  contentType,
+  onProgress,
+}: {
+  url: string;
+  accessToken: string;
+  apiKey: string;
+  file: File;
+  contentType: string;
+  onProgress: (loaded: number) => void;
+}): Promise<{ ok: boolean; error?: string }> {
+  return new Promise((resolve) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", url);
+    xhr.setRequestHeader("Authorization", `Bearer ${accessToken}`);
+    xhr.setRequestHeader("apikey", apiKey);
+    xhr.setRequestHeader("Content-Type", contentType);
+    xhr.setRequestHeader("x-upsert", "false");
+    xhr.setRequestHeader("Cache-Control", "max-age=3600");
+
+    xhr.upload.addEventListener("progress", (e) => {
+      if (e.lengthComputable) onProgress(e.loaded);
+    });
+    xhr.addEventListener("load", () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve({ ok: true });
+      } else {
+        let msg = `HTTP ${xhr.status}`;
+        try {
+          const body = JSON.parse(xhr.responseText);
+          msg = body.message || body.error || msg;
+        } catch {}
+        resolve({ ok: false, error: msg });
+      }
+    });
+    xhr.addEventListener("error", () =>
+      resolve({ ok: false, error: "Error de red" }),
+    );
+    xhr.addEventListener("abort", () =>
+      resolve({ ok: false, error: "Cancelado" }),
+    );
+    xhr.send(file);
+  });
+}
 
 export function UploadDropzone({
   section,
@@ -29,9 +86,7 @@ export function UploadDropzone({
   compact,
 }: {
   section: SectionSlug;
-  /** When set, uploads are attached to this progress entry instead of a section. */
   progressEntryId?: string;
-  /** Smaller padded variant for embedded contexts (e.g. progress entry detail). */
   compact?: boolean;
 }) {
   const router = useRouter();
@@ -47,18 +102,21 @@ export function UploadDropzone({
 
       const supabase = createClient();
       const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      if (!user) return;
+        data: { session },
+      } = await supabase.auth.getSession();
+      if (!session) return;
 
       setBusy(true);
-      const queueIds = list.map((f) => crypto.randomUUID());
+      const now = Date.now();
+      const queueIds = list.map(() => crypto.randomUUID());
       setItems((prev) => [
         ...list.map((f, i) => ({
           id: queueIds[i],
           name: f.name,
           size: f.size,
-          progress: "uploading" as const,
+          loaded: 0,
+          startedAt: now,
+          status: "uploading" as UploadStatus,
         })),
         ...prev,
       ]);
@@ -77,28 +135,36 @@ export function UploadDropzone({
             setItems((prev) =>
               prev.map((it) =>
                 it.id === id
-                  ? { ...it, progress: "error", error: `Demasiado grande (max ${formatBytes(MAX_BYTES)})` }
+                  ? {
+                      ...it,
+                      status: "error",
+                      error: `Demasiado grande (max ${formatBytes(MAX_BYTES)})`,
+                    }
                   : it,
               ),
             );
             return;
           }
 
-          const path = buildStoragePath(section, user.id, file.name);
-          const { error } = await supabase.storage
-            .from(BUCKET)
-            .upload(path, file, {
-              cacheControl: "3600",
-              upsert: false,
-              contentType: file.type || undefined,
-            });
+          const path = buildStoragePath(section, session.user.id, file.name);
+          const url = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/${BUCKET}/${path}`;
+          const result = await uploadWithProgress({
+            url,
+            accessToken: session.access_token,
+            apiKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+            file,
+            contentType: file.type || "application/octet-stream",
+            onProgress: (loaded) => {
+              setItems((prev) =>
+                prev.map((it) => (it.id === id ? { ...it, loaded } : it)),
+              );
+            },
+          });
 
-          if (error) {
+          if (!result.ok) {
             setItems((prev) =>
               prev.map((it) =>
-                it.id === id
-                  ? { ...it, progress: "error", error: error.message }
-                  : it,
+                it.id === id ? { ...it, status: "error", error: result.error } : it,
               ),
             );
             return;
@@ -110,10 +176,11 @@ export function UploadDropzone({
             storage_path: path,
             size_bytes: file.size,
           });
-
           setItems((prev) =>
             prev.map((it) =>
-              it.id === id ? { ...it, progress: "done" } : it,
+              it.id === id
+                ? { ...it, status: "done", loaded: file.size }
+                : it,
             ),
           );
         }),
@@ -133,12 +200,11 @@ export function UploadDropzone({
       }
 
       setBusy(false);
-      // Auto-clear completed items after a short delay
       setTimeout(() => {
-        setItems((prev) => prev.filter((it) => it.progress === "uploading"));
+        setItems((prev) => prev.filter((it) => it.status === "uploading"));
       }, 2500);
     },
-    [section, router],
+    [section, progressEntryId, router],
   );
 
   return (
@@ -221,31 +287,77 @@ export function UploadDropzone({
       </button>
 
       {items.length > 0 && (
-        <ul className="border-t border-border-soft px-3 py-2 space-y-1">
+        <ul className="border-t border-border-soft px-3 py-2 space-y-2">
           {items.map((it) => (
-            <li
-              key={it.id}
-              className="flex items-center gap-3 px-2 py-1.5 text-xs"
-            >
-              {it.progress === "uploading" && (
-                <Loader2 className="h-3 w-3 shrink-0 text-fg-muted animate-spin" />
-              )}
-              {it.progress === "done" && (
-                <span className="h-3 w-3 shrink-0 rounded-full bg-success" />
-              )}
-              {it.progress === "error" && (
-                <span className="h-3 w-3 shrink-0 rounded-full bg-danger" />
-              )}
-              <span className="flex-1 truncate text-fg">{it.name}</span>
-              <span className="font-mono text-fg-muted whitespace-nowrap">
-                {it.progress === "error"
-                  ? it.error
-                  : formatBytes(it.size)}
-              </span>
-            </li>
+            <UploadRow key={it.id} item={it} />
           ))}
         </ul>
       )}
     </div>
   );
+}
+
+function UploadRow({ item }: { item: UploadingItem }) {
+  const pct =
+    item.size > 0 ? Math.min(100, Math.round((item.loaded / item.size) * 100)) : 0;
+  const elapsedSec = Math.max(0.001, (Date.now() - item.startedAt) / 1000);
+  const speed = item.loaded / elapsedSec; // bytes/sec
+  const remaining = item.size - item.loaded;
+  const etaSec = speed > 0 ? remaining / speed : 0;
+
+  return (
+    <li className="px-2 py-1 text-xs">
+      <div className="flex items-center gap-2 mb-1">
+        {item.status === "uploading" && (
+          <Loader2 className="h-3 w-3 shrink-0 text-fg-muted animate-spin" />
+        )}
+        {item.status === "done" && (
+          <Check className="h-3 w-3 shrink-0 text-success" />
+        )}
+        {item.status === "error" && (
+          <X className="h-3 w-3 shrink-0 text-danger" />
+        )}
+        <span className="flex-1 truncate text-fg">{item.name}</span>
+        <span className="font-mono text-fg-muted whitespace-nowrap">
+          {item.status === "error"
+            ? item.error
+            : item.status === "done"
+              ? formatBytes(item.size)
+              : `${formatBytes(item.loaded)} / ${formatBytes(item.size)}`}
+        </span>
+      </div>
+      {item.status === "uploading" && (
+        <>
+          <div className="h-1 w-full rounded-full bg-bg-soft overflow-hidden">
+            <div
+              className="h-full bg-accent transition-all duration-150"
+              style={{ width: `${pct}%` }}
+            />
+          </div>
+          <div className="mt-1 flex items-center gap-2 font-mono text-[10px] text-fg-muted">
+            <span className="tabular-nums">{pct}%</span>
+            {speed > 0 && (
+              <>
+                <span>·</span>
+                <span>{formatBytes(speed)}/s</span>
+              </>
+            )}
+            {etaSec > 0 && etaSec < 9999 && pct < 100 && (
+              <>
+                <span>·</span>
+                <span>{formatEta(etaSec)} restantes</span>
+              </>
+            )}
+          </div>
+        </>
+      )}
+    </li>
+  );
+}
+
+function formatEta(sec: number): string {
+  if (sec < 60) return `${Math.ceil(sec)}s`;
+  const m = Math.floor(sec / 60);
+  const s = Math.ceil(sec % 60);
+  return s === 0 ? `${m}m` : `${m}m ${s}s`;
 }
