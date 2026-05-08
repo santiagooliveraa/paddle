@@ -1,52 +1,61 @@
-import { cn } from "@/lib/utils";
+import Link from "next/link";
+import { formatShortDateEs, cn } from "@/lib/utils";
 
-type RoadmapItem = {
+export type RoadmapItem = {
+  id: string;
   title: string;
-  date: string;
-  status: "pending" | "done" | "blocked";
+  due_date: string;
+  status: "todo" | "in_progress" | "blocked" | "review";
 };
 
-const ROADMAP: RoadmapItem[] = [
-  { title: "Contratar abogado de startups en Miami", date: "15 may", status: "pending" },
-  { title: "Pedido de muestras · lote 1", date: "20 may", status: "pending" },
-  { title: "Cerrar nombre de la marca", date: "22 may", status: "done" },
-  { title: "Constitución de la LLC en Sunbiz", date: "28 may", status: "blocked" },
-  { title: "Primeras muestras recibidas", date: "3 jun", status: "pending" },
-];
-
-const dotClass: Record<RoadmapItem["status"], string> = {
-  pending: "bg-accent",
-  done: "bg-success",
+const DOT: Record<RoadmapItem["status"], string> = {
+  todo: "bg-fg-muted",
+  in_progress: "bg-accent",
   blocked: "bg-danger",
+  review: "bg-blue-400",
 };
 
-export function Roadmap() {
+export function Roadmap({ items }: { items: RoadmapItem[] }) {
   return (
     <section className="rounded-xl border border-border-soft bg-card">
       <header className="px-5 pt-4 pb-3">
         <h2 className="font-mono text-[10px] uppercase tracking-[0.16em] text-fg-muted">
-          Hoja de ruta · próximos 30 días
+          Próximos hitos
         </h2>
       </header>
-      <ul className="divide-y divide-border-soft">
-        {ROADMAP.map((item, i) => (
-          <li
-            key={i}
-            className="flex items-center gap-4 px-5 py-3"
-          >
-            <span
-              className={cn(
-                "h-2 w-2 rounded-full shrink-0",
-                dotClass[item.status],
-              )}
-            />
-            <span className="flex-1 truncate text-sm text-fg">{item.title}</span>
-            <span className="font-mono text-[11px] text-fg-muted whitespace-nowrap">
-              {item.date}
-            </span>
-          </li>
-        ))}
-      </ul>
+      {items.length === 0 ? (
+        <p className="px-5 py-8 text-sm text-fg-muted text-center">
+          Sin tareas con fecha próxima.{" "}
+          <Link href="/roadmap" className="text-fg-dim hover:text-fg underline">
+            Crear una
+          </Link>
+        </p>
+      ) : (
+        <ul className="divide-y divide-border-soft">
+          {items.map((item) => (
+            <li key={item.id}>
+              <Link
+                href="/roadmap"
+                className="flex items-center gap-4 px-5 py-3 hover:bg-card-hover transition-colors"
+              >
+                <span
+                  className={cn(
+                    "h-2 w-2 rounded-full shrink-0",
+                    DOT[item.status],
+                  )}
+                  aria-hidden
+                />
+                <span className="flex-1 truncate text-sm text-fg">
+                  {item.title}
+                </span>
+                <span className="font-mono text-[11px] text-fg-muted whitespace-nowrap">
+                  {formatShortDateEs(item.due_date)}
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }

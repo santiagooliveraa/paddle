@@ -1,6 +1,6 @@
 import { Users } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUserOrNull } from "@/lib/auth";
 import {
   MeetingsView,
   type Meeting,
@@ -10,7 +10,7 @@ import { SECTION_BY_SLUG } from "@/lib/sections";
 export default async function MeetingsPage() {
   const meta = SECTION_BY_SLUG.meetings;
   const supabase = await createClient();
-  const me = await getCurrentUser();
+  const me = (await getCurrentUserOrNull()) ?? { id: "", email: "", isOwner: false };
 
   const { data, error } = await supabase
     .from("meetings")

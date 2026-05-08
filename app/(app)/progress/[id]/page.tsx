@@ -10,7 +10,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUserOrNull } from "@/lib/auth";
 import {
   EditEntryButton,
   type EditableEntry,
@@ -52,7 +52,7 @@ export default async function ProgressDetailPage({
 }) {
   const { id } = await params;
   const supabase = await createClient();
-  const me = await getCurrentUser();
+  const me = (await getCurrentUserOrNull()) ?? { id: "", email: "", isOwner: false };
 
   const { data: entry, error } = await supabase
     .from("progress_entries")

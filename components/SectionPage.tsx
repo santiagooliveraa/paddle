@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUserOrNull } from "@/lib/auth";
 import {
   SectionFilesView,
   type FileWithUrl,
@@ -22,7 +22,7 @@ const SIGN_TTL = 60 * 60; // 1h
 export async function SectionPage({ section }: { section: SectionSlug }) {
   const meta = SECTION_BY_SLUG[section];
   const supabase = await createClient();
-  const me = await getCurrentUser();
+  const me = (await getCurrentUserOrNull()) ?? { id: "", email: "", isOwner: false };
 
   const [filesRes, notesRes] = await Promise.all([
     supabase

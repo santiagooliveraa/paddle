@@ -1,13 +1,13 @@
 import { ListChecks } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUserOrNull } from "@/lib/auth";
 import { TasksView, type Task } from "@/components/tasks/TasksView";
 import { SECTION_BY_SLUG } from "@/lib/sections";
 
 export default async function RoadmapPage() {
   const meta = SECTION_BY_SLUG.roadmap;
   const supabase = await createClient();
-  const me = await getCurrentUser();
+  const me = (await getCurrentUserOrNull()) ?? { id: "", email: "", isOwner: false };
 
   const { data, error } = await supabase
     .from("tasks")

@@ -1,7 +1,7 @@
 import { Wallet, Lock } from "lucide-react";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUserOrNull } from "@/lib/auth";
 import {
   ExpensesView,
   type Expense,
@@ -14,8 +14,8 @@ const BUCKET = "paddle";
 const SIGN_TTL = 60 * 60;
 
 export default async function ExpensesPage() {
-  const me = await getCurrentUser();
-  if (!me.isOwner) redirect("/");
+  const me = await getCurrentUserOrNull();
+  if (!me || !me.isOwner) redirect("/");
 
   const meta = SECTION_BY_SLUG.expenses;
   const supabase = await createClient();
