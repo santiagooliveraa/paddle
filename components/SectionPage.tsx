@@ -12,7 +12,7 @@ import { SECTION_BY_SLUG, type SectionSlug } from "@/lib/sections";
 import type { FileKind } from "@/types";
 
 const BUCKET = "paddle";
-const SIGN_TTL = 60 * 60; // 1h
+const SIGN_TTL = 60 * 60 * 24; // 24h — keeps thumbnails warm in browser cache between visits
 
 /**
  * Server-rendered body for every section page.

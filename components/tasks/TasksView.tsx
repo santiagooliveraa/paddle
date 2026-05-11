@@ -302,8 +302,8 @@ function TaskEditor({
             await setTaskStatus(task.id, status);
           }
         }
-        router.refresh();
         onClose();
+        router.refresh();
       } catch (e) {
         alert((e as Error).message);
       }

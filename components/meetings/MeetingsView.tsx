@@ -191,8 +191,8 @@ function MeetingEditor({
         };
         if (isNew) await createMeeting(payload);
         else await updateMeeting(meeting.id, payload);
-        router.refresh();
         onClose();
+        router.refresh();
       } catch (e) {
         alert((e as Error).message);
       }

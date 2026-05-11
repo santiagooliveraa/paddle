@@ -11,7 +11,7 @@ import { SECTION_BY_SLUG } from "@/lib/sections";
 import type { FileKind } from "@/types";
 
 const BUCKET = "paddle";
-const SIGN_TTL = 60 * 60;
+const SIGN_TTL = 60 * 60 * 24; // 24h
 
 export default async function ExpensesPage() {
   const me = await getCurrentUserOrNull();

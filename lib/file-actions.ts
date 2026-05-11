@@ -127,6 +127,23 @@ export async function registerProgressEntryFiles(
 /**
  * Delete a file attached to a progress entry (revalidates entry detail).
  */
+/**
+ * Generate a short-lived signed URL with Content-Disposition: attachment so
+ * clicking it downloads instead of opening inline. The display name preserves
+ * the user-edited file name (storage paths are sanitized internal IDs).
+ */
+export async function getDownloadUrl(
+  storagePath: string,
+  displayName: string,
+): Promise<string> {
+  const { supabase } = await requireUser();
+  const { data, error } = await supabase.storage
+    .from(BUCKET)
+    .createSignedUrl(storagePath, 60, { download: displayName });
+  if (error || !data) throw new Error(error?.message ?? "No se pudo firmar la descarga");
+  return data.signedUrl;
+}
+
 export async function deleteProgressEntryFile(
   entryId: string,
   fileId: string,

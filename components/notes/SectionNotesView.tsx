@@ -155,8 +155,8 @@ function NoteEditor({
         } else {
           await updateNote(section, note.id, title, content, visibility);
         }
-        router.refresh();
         onClose();
+        router.refresh();
       } catch (e) {
         alert((e as Error).message);
       }

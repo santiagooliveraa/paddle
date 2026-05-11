@@ -33,7 +33,7 @@ import type { ProgressItem } from "@/components/progress/ProgressTimeline";
 import type { FileKind } from "@/types";
 
 const BUCKET = "paddle";
-const SIGN_TTL = 60 * 60;
+const SIGN_TTL = 60 * 60 * 24; // 24h
 
 const STATUS_META: Record<
   ProgressItem["status"],

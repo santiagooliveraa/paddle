@@ -377,12 +377,14 @@ function ExpenseEditor({
         };
         if (isNew) {
           const { id } = await createExpense(payload);
+          onClose();
           router.push(`/expenses?focus=${id}`);
+          router.refresh();
         } else {
           await updateExpense(expense.id, payload);
+          onClose();
+          router.refresh();
         }
-        router.refresh();
-        onClose();
       } catch (e) {
         alert((e as Error).message);
       }
@@ -394,8 +396,8 @@ function ExpenseEditor({
     startTransition(async () => {
       try {
         await deleteExpense(expense.id);
-        router.refresh();
         onClose();
+        router.refresh();
       } catch (e) {
         alert((e as Error).message);
       }

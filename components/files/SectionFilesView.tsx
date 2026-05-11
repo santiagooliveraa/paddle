@@ -10,10 +10,11 @@ import {
   ExternalLink,
   Loader2,
   Search,
+  Download,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { UploadDropzone } from "./UploadDropzone";
-import { deleteFile, updateFile } from "@/lib/file-actions";
+import { deleteFile, updateFile, getDownloadUrl } from "@/lib/file-actions";
 import type { SectionSlug } from "@/lib/sections";
 import { formatBytes, timeAgo } from "@/lib/files";
 import { cn } from "@/lib/utils";
@@ -213,43 +214,80 @@ function FileCard({
   file: FileWithUrl;
   onClick: () => void;
 }) {
+  const [downloading, setDownloading] = useState(false);
+
+  const onDownload = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setDownloading(true);
+    try {
+      const url = await getDownloadUrl(file.storage_path, file.name);
+      window.location.href = url;
+    } catch (err) {
+      alert((err as Error).message);
+    } finally {
+      setDownloading(false);
+    }
+  };
+
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="group relative block w-full rounded-xl border border-border-soft bg-card hover:border-border hover:bg-card-hover transition-colors overflow-hidden text-left"
+    <div
+      className="group relative w-full rounded-xl border border-border-soft bg-card hover:border-border hover:bg-card-hover transition-colors overflow-hidden text-left"
     >
       {file.visibility === "owner" && (
         <PrivateBadge className="absolute top-2 right-2 z-10" />
       )}
-      <FileThumbnail file={file} />
-      <div className="px-3 py-2.5">
-        <div className="text-sm font-medium text-fg truncate">{file.name}</div>
-        <div className="mt-0.5 flex items-center gap-2 font-mono text-[10px] text-fg-muted uppercase tracking-wider">
-          <span>{file.kind}</span>
-          <span>·</span>
-          <span>{formatBytes(file.size_bytes)}</span>
-          <span className="ml-auto normal-case">{timeAgo(file.created_at)}</span>
-        </div>
-        {file.tags.length > 0 && (
-          <div className="mt-2 flex flex-wrap gap-1">
-            {file.tags.slice(0, 3).map((t) => (
-              <span
-                key={t}
-                className="px-1.5 py-0.5 rounded bg-bg-soft border border-border-soft font-mono text-[10px] text-fg-dim"
-              >
-                {t}
-              </span>
-            ))}
-            {file.tags.length > 3 && (
-              <span className="font-mono text-[10px] text-fg-muted">
-                +{file.tags.length - 3}
-              </span>
-            )}
+      <button
+        type="button"
+        onClick={onClick}
+        className="block w-full text-left cursor-pointer"
+      >
+        <FileThumbnail file={file} />
+        <div className="px-3 py-2.5">
+          <div className="text-sm font-medium text-fg truncate">{file.name}</div>
+          <div className="mt-0.5 flex items-center gap-2 font-mono text-[10px] text-fg-muted uppercase tracking-wider">
+            <span>{file.kind}</span>
+            <span>·</span>
+            <span>{formatBytes(file.size_bytes)}</span>
+            <span className="ml-auto normal-case">{timeAgo(file.created_at)}</span>
           </div>
+          {file.tags.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-1">
+              {file.tags.slice(0, 3).map((t) => (
+                <span
+                  key={t}
+                  className="px-1.5 py-0.5 rounded bg-bg-soft border border-border-soft font-mono text-[10px] text-fg-dim"
+                >
+                  {t}
+                </span>
+              ))}
+              {file.tags.length > 3 && (
+                <span className="font-mono text-[10px] text-fg-muted">
+                  +{file.tags.length - 3}
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+      </button>
+      <button
+        type="button"
+        onClick={onDownload}
+        disabled={downloading}
+        aria-label="Descargar archivo"
+        title="Descargar"
+        className={cn(
+          "absolute bottom-2 right-2 p-1.5 rounded-md bg-bg/80 backdrop-blur text-fg-dim hover:text-fg transition-opacity",
+          "opacity-0 group-hover:opacity-100 focus:opacity-100",
+          downloading && "opacity-100",
         )}
-      </div>
-    </button>
+      >
+        {downloading ? (
+          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+        ) : (
+          <Download className="h-3.5 w-3.5" />
+        )}
+      </button>
+    </div>
   );
 }
 
@@ -332,7 +370,19 @@ function FileModal({
           tagsRaw,
           visibility,
         );
+        onClose();
         router.refresh();
+      } catch (e) {
+        alert((e as Error).message);
+      }
+    });
+  };
+
+  const download = () => {
+    startTransition(async () => {
+      try {
+        const url = await getDownloadUrl(file.storage_path, trimmedName || file.name);
+        window.location.href = url;
       } catch (e) {
         alert((e as Error).message);
       }
@@ -458,6 +508,16 @@ function FileModal({
               )}
             >
               <Trash2 className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={download}
+              disabled={pending}
+              aria-label="Descargar"
+              title="Descargar"
+              className="p-2 rounded-md text-fg-muted hover:text-fg hover:bg-card-hover transition-colors disabled:opacity-50"
+            >
+              <Download className="h-4 w-4" />
             </button>
             <div className="flex-1" />
             <button
